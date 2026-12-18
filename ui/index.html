@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-compact="0">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>额度岛 QuotaIsland</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <div class="liquid"><i></i><i></i></div>
+  <header class="top pywebview-drag-region">
+    <div class="brand"><span class="dot"></span>额度岛</div>
+    <div class="tools">
+      <span class="stamp" id="stamp"></span>
+      <button class="capbtn" id="btn-compact" title="收成灵动岛胶囊（也可双击顶栏空白处）" data-act="toggle-compact">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="2.6" y="7.6" width="18.8" height="8.8" rx="4.4"/><circle cx="7.8" cy="12" r="1.25" fill="currentColor" stroke="none"/></svg>
+        <span>收起</span>
+      </button>
+      <button class="icon" id="btn-refresh" title="立即刷新" data-act="refresh">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M20.5 4v5h-5"/></svg>
+      </button>
+      <button class="icon" id="btn-add" title="添加额度源" data-act="open-add">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+      <button class="icon" id="btn-settings" title="设置" data-act="open-settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.1"/><path d="M19.3 14.9a1.6 1.6 0 0 0 .32 1.77l.06.06a2 2 0 1 1-2.82 2.82l-.06-.06a1.6 1.6 0 0 0-1.77-.32 1.6 1.6 0 0 0-.96 1.46V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1.05-1.46 1.6 1.6 0 0 0-1.77.32l-.06.06a2 2 0 1 1-2.82-2.82l.06-.06a1.6 1.6 0 0 0 .32-1.77 1.6 1.6 0 0 0-1.46-.96H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.46-1.05 1.6 1.6 0 0 0-.32-1.77l-.06-.06a2 2 0 1 1 2.82-2.82l.06.06a1.6 1.6 0 0 0 1.77.32h.08a1.6 1.6 0 0 0 .97-1.46V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 .96 1.46 1.6 1.6 0 0 0 1.77-.32l.06-.06a2 2 0 1 1 2.82 2.82l-.06.06a1.6 1.6 0 0 0-.32 1.77v.08a1.6 1.6 0 0 0 1.46.97H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.46.96z"/></svg>
+      </button>
+    </div>
+  </header>
+  <main id="main"></main>
+</div>
+<div id="toast"></div>
+<script>
+  // 只有浏览器预览（index.html?mock=1）才加载假数据；pywebview 里从不加载
+  if (/(\?|&)mock=1/.test(location.search)) document.write('<script src="mock.js"><\/script>');
+</script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# 构建产物
+build/
+dist/
+*.spec
+
+# 运行期数据（含密钥，请勿提交）
+/config.json
+/instances.json
+/secrets.json
+/tray_error.log
+/.env
+.env

@@ -1,0 +1,31 @@
+name: build
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install pywebview pystray Pillow pyinstaller
+      - name: Build single-file exe
+        run: >
+          python -m PyInstaller --noconfirm --clean --onefile --windowed
+          --name QuotaIsland --icon assets/icon.ico --version-file version_info.txt
+          --add-data "ui;ui" --add-data "providers;providers"
+          --hidden-import pystray._win32 --hidden-import pystray._util
+          --hidden-import webview.platforms.edgechromium app.pyw
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QuotaIsland-win64
+          path: dist/QuotaIsland.exe
