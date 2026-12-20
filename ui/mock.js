@@ -53,7 +53,7 @@ window.__MOCK__ = (() => {
       case 'bootstrap':
         return {
           instances, config, providers, plugin_errors: [],
-          providers_dir: 'C:\\QuotaIsland\\providers', autostart: false, version: '1.0.0',
+          providers_dir: 'C:\\QuotaIsland\\providers', autostart: false, version: '1.0.1',
         };
       case 'refresh':
         return { results, providers, plugin_errors: [], ts: Date.now() };

@@ -30,8 +30,8 @@
 
 Windows 10 / 11 x64（依赖系统自带的 WebView2，Win11 自带；Win10 一般已随 Edge 安装）：
 
-- **安装版**：运行 `QuotaIsland-Setup-1.0.0.exe`，按向导安装到当前用户目录（`%LOCALAPPDATA%\Programs\QuotaIsland`，无需管理员）。会创建开始菜单快捷方式，可选桌面图标与开机自启；可在「设置 → 应用」或开始菜单里卸载
-- **绿色版**：`QuotaIsland.exe` 单文件，放任意文件夹双击即用（`QuotaIsland-1.0.0-portable-win64.zip`）。首次运行会在 exe 同目录生成 `providers/`、`instances.json` 等，整个文件夹可拷走
+- **安装版**：运行 `QuotaIsland-Setup-1.0.1.exe`，按向导安装到当前用户目录（`%LOCALAPPDATA%\Programs\QuotaIsland`，无需管理员）。会创建开始菜单快捷方式，可选桌面图标与开机自启；可在「设置 → 应用」或开始菜单里卸载
+- **绿色版**：`QuotaIsland.exe` 单文件，放任意文件夹双击即用（`QuotaIsland-1.0.1-portable-win64.zip`）。首次运行会在 exe 同目录生成 `providers/`、`instances.json` 等，整个文件夹可拷走
 - 数据位置：exe 所在目录可写就放旁边；不可写（如装在 `C:\Program Files`）时自动改用 `%APPDATA%\QuotaIsland`
 
 ## 使用
