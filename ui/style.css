@@ -177,9 +177,13 @@ html[data-theme="dark"] .sel-opt.on{color:#8fb4ff}
 .chi{flex:1;min-width:0}
 .cname{font-size:13px;font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .csub{font-size:10.5px;color:var(--mut);line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
-.more{appearance:none;border:0;background:transparent;color:var(--dim);width:24px;height:24px;border-radius:8px;display:grid;place-items:center;cursor:pointer;flex:none;transition:.15s;padding:0;position:relative;z-index:2}
+.more{appearance:none;border:0;background:transparent;color:var(--dim);width:24px;height:24px;border-radius:8px;display:grid;place-items:center;cursor:pointer;flex:none;transition:background .15s,color .15s,box-shadow .15s,transform .15s;padding:0;position:relative;z-index:2}
 .more:hover{background:var(--icon-hover);color:var(--icon-h)}
-.more svg{width:14px;height:14px}
+.more:active{transform:scale(.9)}
+.more.active{background:var(--icon-hover);color:var(--icon-h);box-shadow:0 0 0 3px color-mix(in srgb,var(--icon-h) 12%,transparent)}
+.more.active svg{width:13px;height:13px}
+.more svg{width:14px;height:14px;transition:width .15s,height .15s}
+.card.menu-open{border-color:color-mix(in srgb,var(--c) 32%,var(--card-edge))}
 
 .cbody{display:flex;align-items:center;gap:14px;margin-top:10px;position:relative;z-index:1}
 .ringbox{position:relative;width:96px;height:96px;flex:none}

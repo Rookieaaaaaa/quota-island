@@ -9,6 +9,7 @@
     warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6 2.9 19.4h18.2z"/><path d="M12 10v4.2"/><circle cx="12" cy="17" r=".7" fill="currentColor"/></svg>',
     plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
     dots: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>',
+    close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     chevDown: '<svg class="sel-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5l5 5 10-11"/></svg>',
   };
@@ -173,16 +174,77 @@
         <div class="cname">${name}</div>
         <div class="csub">${esc(sub || '')}</div>
       </div>
-      <button class="more" data-act="menu" data-id="${esc(inst.id)}" title="更多">${ICONS.dots}</button>
+      <button class="more${state.menuFor === inst.id ? ' active' : ''}" data-act="menu" data-id="${esc(inst.id)}" title="更多" aria-label="${state.menuFor === inst.id ? '关闭菜单' : '更多操作'}" aria-expanded="${state.menuFor === inst.id}" aria-controls="menu-${esc(inst.id)}">${state.menuFor === inst.id ? ICONS.close : ICONS.dots}</button>
     </div>`;
   }
 
   function menuHTML(inst) {
     if (state.menuFor !== inst.id) return '';
-    return `<div class="menu">
-      <button data-act="edit" data-id="${esc(inst.id)}">编辑</button>
-      <button class="danger" data-act="del" data-id="${esc(inst.id)}">删除</button>
+    return `<div class="menu" id="menu-${esc(inst.id)}" role="menu">
+      <button data-act="edit" data-id="${esc(inst.id)}" role="menuitem">编辑</button>
+      <button class="danger" data-act="del" data-id="${esc(inst.id)}" role="menuitem">删除</button>
     </div>`;
+  }
+
+  function setMoreState(button, open) {
+    if (!button) return;
+    button.classList.toggle('active', open);
+    button.setAttribute('aria-expanded', String(open));
+    button.setAttribute('aria-label', open ? '关闭菜单' : '更多操作');
+    button.innerHTML = open ? ICONS.close : ICONS.dots;
+    const card = button.closest('.card');
+    if (card) card.classList.toggle('menu-open', open);
+  }
+
+  function closeMenus() {
+    const had = !!state.menuFor;
+    state.menuFor = null;
+    document.querySelectorAll('.card .more').forEach((button) => setMoreState(button, false));
+    document.querySelectorAll('.card .menu').forEach((menu) => menu.remove());
+    return had;
+  }
+
+  function toggleMenu(id) {
+    closeConfirms();
+    if (state.menuFor === id) {
+      closeMenus();
+      return;
+    }
+    closeMenus();
+    const inst = state.instances.find((item) => item.id === id);
+    const button = [...document.querySelectorAll('.card .more')].find((item) => item.dataset.id === id);
+    const card = button && button.closest('.card');
+    if (!inst || !card) return;
+    state.menuFor = id;
+    const holder = document.createElement('div');
+    holder.innerHTML = menuHTML(inst);
+    if (holder.firstElementChild) card.appendChild(holder.firstElementChild);
+    setMoreState(button, true);
+  }
+
+  function closeConfirms() {
+    const had = !!state.confirmDel;
+    state.confirmDel = null;
+    document.querySelectorAll('.card .confirm').forEach((confirm) => confirm.remove());
+    return had;
+  }
+
+  function askDelete(id) {
+    closeMenus();
+    closeConfirms();
+    const inst = state.instances.find((item) => item.id === id);
+    const button = [...document.querySelectorAll('.card .more')].find((item) => item.dataset.id === id);
+    const card = button && button.closest('.card');
+    if (!inst || !card) return;
+    state.confirmDel = id;
+    const holder = document.createElement('div');
+    holder.innerHTML = confirmHTML(inst);
+    if (holder.firstElementChild) card.appendChild(holder.firstElementChild);
+  }
+
+  function cancelDelete(id) {
+    if (state.confirmDel !== id) return;
+    closeConfirms();
   }
 
   function confirmHTML(inst) {
@@ -1233,7 +1295,8 @@
     const el = e.target.closest('[data-act]');
     if (!el) {
       closeSels();
-      if (state.menuFor) { state.menuFor = null; render(); }
+      closeMenus();
+      closeConfirms();
       return;
     }
     closeSels();
@@ -1248,28 +1311,22 @@
       case 'open-release': openRelease(); break;
       case 'toggle-compact': setCompact(!state.config.compact); break;
       case 'expand': setCompact(false); break;
-      case 'open-add': openAdd(); break;
+      case 'open-add': closeMenus(); closeConfirms(); openAdd(); break;
       case 'open-settings':
+        closeMenus(); closeConfirms();
         state.view = 'settings'; state.menuFor = null; state.confirmDel = null;
         render();
         rescan(true);
         break;
       case 'back':
+        closeMenus(); closeConfirms();
         if (state.view === 'add' && state.addType && !state.editing) { state.addType = null; render(); }
         else { state.view = 'main'; state.addType = null; state.editing = null; render(); }
         break;
-      case 'menu':
-        state.menuFor = state.menuFor === id ? null : id;
-        state.confirmDel = null;
-        render();
-        break;
-      case 'edit': openEdit(id); break;
-      case 'del':
-        state.menuFor = null; state.confirmDel = id; render();
-        break;
-      case 'del-no':
-        state.confirmDel = null; render();
-        break;
+      case 'menu': toggleMenu(id); break;
+      case 'edit': closeMenus(); closeConfirms(); openEdit(id); break;
+      case 'del': askDelete(id); break;
+      case 'del-no': cancelDelete(id); break;
       case 'del-yes': deleteInstance(id); break;
       case 'retry': doRefresh(true); break;
       case 'pick':
@@ -1333,6 +1390,11 @@
     document.addEventListener('change', onChange);
     document.addEventListener('input', onInput);
     document.addEventListener('contextmenu', (e) => e.preventDefault());
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const hadMenu = closeMenus(), hadConfirm = closeConfirms();
+      if (hadMenu || hadConfirm) e.preventDefault();
+    });
     document.addEventListener('pointerdown', (e) => { dragStart = [e.clientX, e.clientY]; dragMoved = false; }, true);
     document.addEventListener('pointermove', (e) => {
       if (dragStart && Math.hypot(e.clientX - dragStart[0], e.clientY - dragStart[1]) > 6) dragMoved = true;

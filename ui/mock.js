@@ -53,7 +53,7 @@ window.__MOCK__ = (() => {
       case 'bootstrap':
         return {
           instances, config, providers, plugin_errors: [],
-          providers_dir: 'C:\\QuotaIsland\\providers', autostart: false, version: '1.1.7',
+          providers_dir: 'C:\\QuotaIsland\\providers', autostart: false, version: '1.1.8',
         };
       case 'refresh':
         return { results, providers, plugin_errors: [], ts: Date.now() };
@@ -63,7 +63,7 @@ window.__MOCK__ = (() => {
         Object.assign(config, args[0] || {});
         return config;
       case 'check_update':
-        return { ok: true, current: '1.1.7', latest: '1.1.7', update_available: false, tag: 'v1.1.7', name: 'v1.1.7', notes: '', url: '', mode: 'portable', asset: {} };
+        return { ok: true, current: '1.1.8', latest: '1.1.8', update_available: false, tag: 'v1.1.8', name: 'v1.1.8', notes: '', url: '', mode: 'portable', asset: {} };
       case 'apply_update':
         return { ok: false, error: '当前已经是最新版本' };
       case 'open_release':
