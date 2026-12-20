@@ -605,7 +605,7 @@
   async function morphSwap(compact, ms) {
     const app = $('#app'), main = $('#main');
     if (!app || !main) return;
-    const durationMs = ms || (compact ? 460 : 540);
+    const durationMs = ms || 520;
     const oldCompact = document.documentElement.dataset.compact === '1';
     const fromRect = app.getBoundingClientRect();
     const fromRadius = parseFloat(getComputedStyle(app).borderTopLeftRadius) || (oldCompact ? fromRect.height / 2 : 16);
@@ -696,7 +696,7 @@
         snapshot.style.opacity = out.toFixed(3);
         snapshot.style.transform = `scale(${(1 + 0.02 * (1 - out)).toFixed(4)})`;
         snapshot.style.filter = `blur(${(2.2 * (1 - out)).toFixed(2)}px)`;
-        const inP = easeOutCubic(clamp01((t - (compact ? 0.16 : 0.06)) / 0.30));
+        const inP = easeOutCubic(clamp01((t - 0.06) / 0.30));
         const contentP = clamp01(p);
         main.style.opacity = inP.toFixed(3);
         main.style.transform = `translateY(${((compact ? 1 : -1) * 5 * (1 - contentP)).toFixed(2)}px) scale(${(0.985 + 0.015 * contentP).toFixed(4)})`;
@@ -728,7 +728,7 @@
         if (cfg) state.config = cfg;
       } catch (e) { /* ignore */ }
       state.config.compact = compact;
-      await morphSwap(compact, compact ? 460 : 540);
+      await morphSwap(compact, 520);
     } finally {
       state.morphing = false;
     }

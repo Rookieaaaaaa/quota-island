@@ -4,7 +4,7 @@
 
 #define MyAppName "额度岛"
 #define MyAppNameEn "QuotaIsland"
-#define MyAppVersion "1.1.1"
+#define MyAppVersion "1.1.2"
 #define MyAppExeName "QuotaIsland.exe"
 #define MyAppURL "https://github.com/Rookieaaaaaa/quota-island"
 
