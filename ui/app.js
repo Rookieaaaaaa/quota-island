@@ -87,6 +87,26 @@
     catch (e) { return Promise.reject(e); }
   }
 
+  // 配置写盘不阻塞动画：连续切换只落最后一次，避免每次点击都跨进程 + 磁盘 IO。
+  let pendingConfig = {};
+  let configSaveTimer = null;
+  let configRevision = 0;
+  let morphJob = null;
+  function queueConfigSave(patch, delay = 140) {
+    const revision = ++configRevision;
+    pendingConfig = { ...pendingConfig, ...(patch || {}) };
+    if (configSaveTimer) clearTimeout(configSaveTimer);
+    configSaveTimer = setTimeout(async () => {
+      const next = pendingConfig;
+      pendingConfig = {};
+      configSaveTimer = null;
+      try {
+        const cfg = await call('set_config', next);
+        if (cfg && revision === configRevision && !morphJob) state.config = cfg;
+      } catch (e) { /* 动画优先，配置失败不阻断交互 */ }
+    }, delay);
+  }
+
   const errText = (e) => (e && (e.message || e.toString())) || '未知错误';
 
   /* ───────────── 格式化 ───────────── */
@@ -554,6 +574,7 @@
   /* ───────────── 渲染 ───────────── */
   let lastView = null;
   function render(fitMs, noEnter, skipFit) {
+    if (morphJob) { morphJob.dirty = true; return; }
     const main = $('#main');
     if (!main) return;
     const compact = !!state.config.compact;
@@ -588,7 +609,7 @@
   const clamp01 = (v) => Math.max(0, Math.min(1, v));
   const easeOutCubic = (p) => 1 - Math.pow(1 - p, 3);
 
-  // 与 Python WinAnimator 同一组弹簧参数：轻微回弹、快速收敛，接近 iOS 的 spring 手感。
+  // 与原生窗口一致的弹簧参数：轻微回弹、快速收敛，接近 iOS 的 spring 手感。
   function springProgress(t, ms) {
     const duration = Math.max(120, ms || 520);
     const scale = Math.pow(520 / duration, 2);
@@ -602,31 +623,87 @@
     return 1 + decay * (a * Math.cos(wd * t) + b * Math.sin(wd * t));
   }
 
-  async function morphSwap(compact, ms) {
+  const rectLerp = (a, b, p) => ({
+    left: a.left + (b.left - a.left) * p,
+    top: a.top + (b.top - a.top) * p,
+    width: a.width + (b.width - a.width) * p,
+    height: a.height + (b.height - a.height) * p,
+  });
+  const unionRect = (a, b) => {
+    const left = Math.min(a.left, b.left), top = Math.min(a.top, b.top);
+    const right = Math.max(a.left + a.width, b.left + b.width);
+    const bottom = Math.max(a.top + a.height, b.top + b.height);
+    return { left, top, width: right - left, height: bottom - top };
+  };
+  const resetMorphStyles = (app, main) => {
+    ['position', 'left', 'top', 'width', 'height', 'margin', 'transition', 'will-change', 'clip-path', 'border-radius', 'background', 'border-color', 'box-shadow'].forEach((key) => app.style.removeProperty(key));
+    ['position', 'left', 'top', 'width', 'height', 'opacity', 'transform', 'filter'].forEach((key) => main.style.removeProperty(key));
+  };
+  const currentMorphVisual = (app) => {
+    if (!morphJob) {
+      const rect = app.getBoundingClientRect();
+      const radius = parseFloat(getComputedStyle(app).borderTopLeftRadius) || (document.documentElement.dataset.compact === '1' ? rect.height / 2 : 16);
+      return { rect, radius };
+    }
+    const t = Math.max(0, (performance.now() - morphJob.started) / 1000);
+    const p = springProgress(t, morphJob.duration);
+    return {
+      rect: rectLerp(morphJob.from, morphJob.to, p),
+      radius: Math.max(0, morphJob.fromRadius + (morphJob.toRadius - morphJob.fromRadius) * p),
+    };
+  };
+  const stopMorph = () => {
+    const old = morphJob;
+    if (!old) return false;
+    cancelAnimationFrame(old.raf);
+    if (old.snapshot) old.snapshot.remove();
+    morphJob = null;
+    resetMorphStyles(old.app, old.main);
+    return true;
+  };
+  const finishMorph = (job) => {
+    if (morphJob !== job) return;
+    if (job.snapshot) job.snapshot.remove();
+    resetMorphStyles(job.app, job.main);
+    morphJob = null;
+    lastFitKey = '';
+    if (job.dirty) render();
+    else fit(0);
+    window.__mlog = window.__mlog || [];
+    window.__mlog.push(['morphEnd', job.compact, Math.round(performance.now())]);
+    if (window.__mlog.length > 30) window.__mlog.shift();
+  };
+
+  function morphSwap(compact, ms) {
     const app = $('#app'), main = $('#main');
     if (!app || !main) return;
     const durationMs = ms || 520;
     const oldCompact = document.documentElement.dataset.compact === '1';
-    const fromRect = app.getBoundingClientRect();
-    const fromRadius = parseFloat(getComputedStyle(app).borderTopLeftRadius) || (oldCompact ? fromRect.height / 2 : 16);
     const oldStyle = getComputedStyle(app);
+    const interrupted = !!morphJob;
+    const fromVisual = currentMorphVisual(app);
+    stopMorph();
+    const oldNatural = app.getBoundingClientRect();
 
-    // 旧内容作为独立图层保留，避免 DOM 切换时出现空白帧。
-    const snapshot = document.createElement('div');
-    snapshot.className = 'morph-content';
-    snapshot.setAttribute('aria-hidden', 'true');
-    const oldTop = app.querySelector('.top');
-    if (oldTop && !oldCompact) {
-      const top = oldTop.cloneNode(true);
-      top.removeAttribute('id');
-      top.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
-      snapshot.appendChild(top);
+    // 只有非中断动画才保留旧内容层；快速反复切换时直接重用当前视觉姿态，避免叠加多份重绘。
+    let snapshot = null;
+    if (!interrupted) {
+      snapshot = document.createElement('div');
+      snapshot.className = 'morph-content';
+      snapshot.setAttribute('aria-hidden', 'true');
+      const oldTop = app.querySelector('.top');
+      if (oldTop && !oldCompact) {
+        const top = oldTop.cloneNode(true);
+        top.removeAttribute('id');
+        top.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
+        snapshot.appendChild(top);
+      }
+      const oldMain = main.cloneNode(true);
+      oldMain.removeAttribute('id');
+      oldMain.classList.add('morph-main');
+      if (oldCompact) { oldMain.style.padding = '0'; oldMain.style.display = 'block'; }
+      snapshot.appendChild(oldMain);
     }
-    const oldMain = main.cloneNode(true);
-    oldMain.removeAttribute('id');
-    oldMain.classList.add('morph-main');
-    if (oldCompact) { oldMain.style.padding = '0'; oldMain.style.display = 'block'; }
-    snapshot.appendChild(oldMain);
 
     state.view = 'main';
     if (!compact) {
@@ -638,10 +715,12 @@
 
     const toRect = app.getBoundingClientRect();
     const toRadius = compact ? Math.ceil(toRect.height / 2) : 16;
-    const holder = compact ? fromRect : toRect;
-    call('fit_window', toRect.left, toRect.top, toRect.width, toRect.height, toRadius, durationMs, Math.round(window.innerWidth) || 432).catch(() => {});
+    const holder = unionRect(fromVisual.rect, toRect);
+    const iw = Math.round(window.innerWidth) || 432;
 
-    // 收起时保留旧面板尺寸，让 clip-path 把整块玻璃收拢成胶囊；展开时直接使用新面板尺寸。
+    // 原生 region 只在展开前和动画结束时立即到位；不再逐帧 SetWindowRgn。
+    if (!compact) call('fit_window', toRect.left, toRect.top, toRect.width, toRect.height, toRadius, 0, iw).catch(() => {});
+
     app.style.position = 'fixed';
     app.style.left = `${holder.left}px`;
     app.style.top = `${holder.top}px`;
@@ -656,12 +735,14 @@
       app.style.boxShadow = oldStyle.boxShadow;
     }
 
-    snapshot.style.left = `${fromRect.left - holder.left}px`;
-    snapshot.style.top = `${fromRect.top - holder.top}px`;
-    snapshot.style.width = `${fromRect.width}px`;
-    snapshot.style.height = `${fromRect.height}px`;
-    snapshot.style.borderRadius = `${fromRadius}px`;
-    app.appendChild(snapshot);
+    if (snapshot) {
+      snapshot.style.left = `${oldNatural.left - holder.left}px`;
+      snapshot.style.top = `${oldNatural.top - holder.top}px`;
+      snapshot.style.width = `${oldNatural.width}px`;
+      snapshot.style.height = `${oldNatural.height}px`;
+      snapshot.style.borderRadius = `${fromVisual.radius}px`;
+      app.appendChild(snapshot);
+    }
 
     if (compact) {
       main.style.position = 'absolute';
@@ -672,66 +753,53 @@
     }
     main.style.opacity = '0';
 
-    const total = durationMs / 1000 + 0.16;
-    const started = performance.now();
-    await new Promise((resolve) => {
-      const frame = (now) => {
-        const t = (now - started) / 1000;
-        const p = springProgress(t, durationMs);
-        const rect = {
-          left: fromRect.left + (toRect.left - fromRect.left) * p,
-          top: fromRect.top + (toRect.top - fromRect.top) * p,
-          width: fromRect.width + (toRect.width - fromRect.width) * p,
-          height: fromRect.height + (toRect.height - fromRect.height) * p,
-        };
-        const radius = Math.max(0, fromRadius + (toRadius - fromRadius) * p);
-        const localLeft = Math.max(0, rect.left - holder.left);
-        const localTop = Math.max(0, rect.top - holder.top);
-        const right = Math.max(0, holder.width - localLeft - rect.width);
-        const bottom = Math.max(0, holder.height - localTop - rect.height);
-        app.style.clipPath = `inset(${localTop}px ${right}px ${bottom}px ${localLeft}px round ${radius}px)`;
-        app.style.borderRadius = `${radius}px`;
+    const job = {
+      app, main, snapshot, compact, duration: durationMs / 1000,
+      from: fromVisual.rect, to: toRect, holder,
+      fromRadius: fromVisual.radius, toRadius,
+      started: performance.now(), raf: 0, dirty: false,
+    };
+    morphJob = job;
+    window.__mlog = window.__mlog || [];
+    window.__mlog.push(['morphStart', compact, interrupted, Math.round(performance.now())]);
+    if (window.__mlog.length > 30) window.__mlog.shift();
 
-        const out = 1 - easeOutCubic(clamp01(t / 0.22));
+    const frame = (now) => {
+      if (morphJob !== job) return;
+      const t = Math.max(0, (now - job.started) / 1000);
+      const p = springProgress(t, durationMs);
+      const rect = rectLerp(job.from, job.to, p);
+      const radius = Math.max(0, job.fromRadius + (job.toRadius - job.fromRadius) * p);
+      const localLeft = Math.max(0, rect.left - job.holder.left);
+      const localTop = Math.max(0, rect.top - job.holder.top);
+      const right = Math.max(0, job.holder.width - localLeft - rect.width);
+      const bottom = Math.max(0, job.holder.height - localTop - rect.height);
+      app.style.clipPath = `inset(${localTop}px ${right}px ${bottom}px ${localLeft}px round ${radius}px)`;
+
+      if (snapshot) {
+        const out = 1 - easeOutCubic(clamp01(t / 0.18));
         snapshot.style.opacity = out.toFixed(3);
-        snapshot.style.transform = `scale(${(1 + 0.02 * (1 - out)).toFixed(4)})`;
-        snapshot.style.filter = `blur(${(2.2 * (1 - out)).toFixed(2)}px)`;
-        const inP = easeOutCubic(clamp01((t - 0.06) / 0.30));
-        const contentP = clamp01(p);
-        main.style.opacity = inP.toFixed(3);
-        main.style.transform = `translateY(${((compact ? 1 : -1) * 5 * (1 - contentP)).toFixed(2)}px) scale(${(0.985 + 0.015 * contentP).toFixed(4)})`;
-        main.style.filter = `blur(${(2.8 * (1 - inP)).toFixed(2)}px)`;
-        if (t < total) requestAnimationFrame(frame);
-        else resolve();
-      };
-      requestAnimationFrame(frame);
-    });
-
-    snapshot.remove();
-    ['position', 'left', 'top', 'width', 'height', 'margin', 'transition', 'will-change', 'clip-path', 'border-radius', 'background', 'border-color', 'box-shadow'].forEach((key) => app.style.removeProperty(key));
-    ['position', 'left', 'top', 'width', 'height', 'opacity', 'transform', 'filter'].forEach((key) => main.style.removeProperty(key));
-    lastFitKey = '';
-    fit(0);
+        snapshot.style.transform = `scale(${(1 + 0.015 * (1 - out)).toFixed(4)})`;
+      }
+      const inP = easeOutCubic(clamp01((t - 0.02) / 0.20));
+      const contentP = clamp01(p);
+      main.style.opacity = inP.toFixed(3);
+      main.style.transform = `translateY(${((compact ? 1 : -1) * 4 * (1 - contentP)).toFixed(2)}px) scale(${(0.99 + 0.01 * contentP).toFixed(4)})`;
+      if (t < job.duration) job.raf = requestAnimationFrame(frame);
+      else finishMorph(job);
+    };
+    job.raf = requestAnimationFrame(frame);
   }
 
-  async function morphTo(compact) {
+  function morphTo(compact) {
     compact = !!compact;
-    if (state.morphing) return;
-    state.morphing = true;
     window.__mlog = window.__mlog || [];
     window.__mlog.push(['morphTo', compact, Math.round(performance.now())]);
     if (window.__mlog.length > 30) window.__mlog.shift();
-    if (!!state.config.compact === compact && state.view === 'main') { state.morphing = false; return; }
-    try {
-      try {
-        const cfg = await call('set_config', { compact });
-        if (cfg) state.config = cfg;
-      } catch (e) { /* ignore */ }
-      state.config.compact = compact;
-      await morphSwap(compact, 520);
-    } finally {
-      state.morphing = false;
-    }
+    if (state.config.compact === compact && state.view === 'main' && !morphJob) return;
+    state.config.compact = compact;
+    queueConfigSave({ compact });
+    morphSwap(compact, 520);
   }
 
   /* 额度使用动画：首次出现时圆环从 100% 满环往下滚到当前剩余，圆心数字从 100% 滚下来；
@@ -792,6 +860,7 @@
   let lastFitKey = '';
   function fit(ms) {
     requestAnimationFrame(() => {
+      if (morphJob) return;
       const app = document.getElementById('app');
       if (!app) return;
       const b = app.getBoundingClientRect();
@@ -803,7 +872,7 @@
       const key = `${x},${y},${w}x${h}r${r}`;
       if (key === lastFitKey) return;
       lastFitKey = key;
-      const useMs = state.firstFit ? 0 : (ms == null ? 320 : ms);
+      const useMs = 0;
       state.firstFit = false;
       call('fit_window', x, y, w, h, r, useMs, iw).catch(() => {});
     });
