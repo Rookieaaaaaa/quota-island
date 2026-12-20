@@ -384,8 +384,8 @@
 
   function compactHTML() {
     if (!state.instances.length) {
-      return `<div class="island pywebview-drag-region" data-act="open-add" title="添加额度源">
-        <span class="iseg"><span class="iname">＋ 添加额度源</span></span></div>`;
+      return `<div class="island pywebview-drag-region" data-act="expand" title="点击展开 · 尚未配置额度源">
+        <span class="iseg"><span class="iname">＋ 配置额度源</span></span></div>`;
     }
     const segs = state.instances.map(islandSeg).join('<span class="isep"></span>');
     return `<div class="island pywebview-drag-region" data-act="expand" title="点击展开 · 按住可拖动">${segs}</div>`;
@@ -543,7 +543,7 @@
     if (state.view === 'add') main.innerHTML = addHTML();
     else if (state.view === 'settings') main.innerHTML = settingsHTML();
     else if (compact) {
-      main.innerHTML = state.instances.length ? compactHTML() : emptyHTML();
+      main.innerHTML = compactHTML();
     } else {
       main.innerHTML = state.instances.length
         ? state.instances.map((inst, i) => cardHTML(inst, i)).join('')
