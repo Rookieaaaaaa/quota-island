@@ -63,10 +63,10 @@ html[data-theme="dark"]{
 }
 
 html,body{margin:0;padding:0}
-html{background:var(--bg)}
+html{background:transparent}
 body{
   padding:0;width:432px;overflow:hidden;
-  background:var(--bg);color:var(--txt);
+  background:transparent;color:var(--txt);
   font-family:"Microsoft YaHei UI","Microsoft YaHei","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
   font-size:13px;-webkit-font-smoothing:antialiased;cursor:default;
 }
@@ -212,7 +212,7 @@ html[data-theme="dark"] .sel-opt.on{color:#8fb4ff}
 
 /* ── 极简显示 · 灵动岛胶囊（跟随主题：浅色冰蓝玻璃 / 深色深海玻璃） ── */
 html[data-compact="1"]{display:flex;align-items:flex-start;justify-content:center;
-  background:linear-gradient(165deg,var(--p1) 0%,var(--p2) 48%,var(--p3) 100%)}
+  background:transparent}
 html[data-compact="1"] body{width:max-content;background:transparent}
 html[data-compact="1"] #app{
   border-radius:999px;border-color:var(--isl-border);background:var(--isl-bg);box-shadow:var(--isl-shadow);

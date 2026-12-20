@@ -40,6 +40,11 @@
     replayAt: null, // 从胶囊展开时：延迟多少 ms 重播「使用动画」
   };
 
+  window.__setOpacity = (v) => {
+    const n = Math.max(0, Math.min(1, Number(v)));
+    document.documentElement.style.opacity = Number.isFinite(n) ? String(n) : '1';
+  };
+
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -989,6 +994,7 @@
     window.addEventListener('error', (e) => { window.__mlog.push(['err', String(e.message)]); });
     window.addEventListener('unhandledrejection', (e) => { window.__mlog.push(['rej', String(e.reason)]); });
     state.mode = await bridgeReady();
+    if (state.mode === 'mock') window.__setOpacity(1);
     document.addEventListener('click', onClick);
     document.addEventListener('change', onChange);
     document.addEventListener('input', onInput);
@@ -1054,6 +1060,9 @@
     };
     window.__refreshNow = () => { doRefresh(true); };
     window.__enter = () => {
+      if (document.documentElement.style.opacity === '0') {
+        window.__setOpacity(state.config.opacity || 1);
+      }
       if (entered) return;
       entered = true;
       clearTimeout(entranceTimer);

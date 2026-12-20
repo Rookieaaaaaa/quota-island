@@ -42,8 +42,6 @@ APP_NAME = store.APP_NAME_EN
 TITLE = store.APP_NAME_CN
 CLEAR = "__CLEAR__"
 GWLP_EXSTYLE = -20
-WS_EX_LAYERED = 0x80000
-LWA_ALPHA = 0x2
 
 
 # ── 单实例 ──────────────────────────────────────────────────────────────
@@ -95,20 +93,40 @@ def autostart_set(enable: bool) -> bool:
 
 # ── 窗口样式（Win32） ───────────────────────────────────────────────────
 def find_hwnd():
+    """优先取当前进程自己的窗口，避免 --debug 多实例时误操作另一个额度岛。"""
     try:
-        return ctypes.windll.user32.FindWindowW(None, TITLE) or None
+        user32 = ctypes.windll.user32
+        found = []
+        pid = os.getpid()
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def callback(hwnd, _):
+            buf = ctypes.create_unicode_buffer(256)
+            if not user32.GetWindowTextW(hwnd, buf, 256) or buf.value != TITLE:
+                return True
+            owner = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+            if owner.value == pid:
+                found.append(hwnd)
+                return False
+            return True
+
+        user32.EnumWindows(callback, 0)
+        if found:
+            return found[0]
+        return user32.FindWindowW(None, TITLE) or None
     except Exception:  # noqa: BLE001
         return None
 
 
 def round_corners() -> None:
-    """Win11：让无边框窗口拥有系统圆角；并去掉 DWM 自绘的白边（形状交给 region）。"""
+    """透明窗口交给 CSS 画圆角；禁用 DWM 圆角/边框，避免它按整个窗口矩形描边。"""
     hwnd = find_hwnd()
     if not hwnd:
         return
     try:
         dwm = ctypes.windll.dwmapi
-        pref = ctypes.c_int(2)  # DWMWCP_ROUND
+        pref = ctypes.c_int(1)  # DWMWCP_DONOTROUND
         dwm.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(pref), ctypes.sizeof(pref))
         none = ctypes.c_int(-2)  # DWMWA_COLOR_NONE（0xFFFFFFFE）：不画边框
         dwm.DwmSetWindowAttribute(hwnd, 34, ctypes.byref(none), ctypes.sizeof(none))
@@ -132,18 +150,24 @@ def hide_from_taskbar() -> None:
     user32.SetWindowLongW(hwnd, GWLP_EXSTYLE, (style & ~WS_EX_APPWINDOW) | WS_EX_TOOLWINDOW)
 
 
-def apply_opacity(alpha: float) -> None:
-    """整窗不透明度：窗口加 WS_EX_LAYERED + SetLayeredWindowAttributes。"""
-    hwnd = find_hwnd()
-    if not hwnd:
-        return
+def see_through(form) -> None:
+    """在 WinForms UI 线程上启用逐像素透明，避免 pywebview 的 Mica 主题回调把透明区画成灰白底。"""
     try:
-        alpha = max(0.0, min(1.0, float(alpha)))
-        user32 = ctypes.windll.user32
-        ex = user32.GetWindowLongW(hwnd, GWLP_EXSTYLE)
-        if not (ex & WS_EX_LAYERED):
-            user32.SetWindowLongW(hwnd, GWLP_EXSTYLE, ex | WS_EX_LAYERED)
-        user32.SetLayeredWindowAttributes(hwnd, 0, int(round(alpha * 255)), LWA_ALPHA)
+        from System.Drawing import Color
+
+        class _MARGINS(ctypes.Structure):
+            _fields_ = [("cxLeftWidth", ctypes.c_int), ("cxRightWidth", ctypes.c_int),
+                        ("cyTopHeight", ctypes.c_int), ("cyBottomHeight", ctypes.c_int)]
+
+        form.BackColor = Color.Black
+        hwnd = wintypes.HWND(form.Handle.ToInt64())
+        dwm = ctypes.windll.dwmapi
+        dwm.DwmSetWindowAttribute.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+        dwm.DwmExtendFrameIntoClientArea.argtypes = [wintypes.HWND, ctypes.c_void_p]
+        none = ctypes.c_int(1)  # DWMSBT_NONE
+        dwm.DwmSetWindowAttribute(hwnd, 38, ctypes.byref(none), ctypes.sizeof(none))
+        margins = _MARGINS(-1, -1, -1, -1)
+        dwm.DwmExtendFrameIntoClientArea(hwnd, ctypes.byref(margins))
     except Exception:  # noqa: BLE001
         pass
 
@@ -172,9 +196,10 @@ def monitor_work(hwnd):
 
 
 class WinAnimator:
-    """灵动岛形变：窗口矩形不动，只逐帧 SetWindowRgn 改「可见/可点形状」（胶囊 ↔ 面板）。
+    """灵动岛形变：窗口矩形不动，逐帧 SetWindowRgn 改动画期间的可见形状。
 
-    窗口不 resize → WebView2 不用反复重排重绘，没有黑边拖影；region 每帧 ~1ms，60fps 丝滑。
+    region 只负责裁剪/鼠标穿透；它的硬边被推到 CSS 形状外的透明留白里，
+    真正可见的圆角由透明 WebView2 按 CSS border-radius 抗锯齿合成。
     """
 
     def __init__(self):
@@ -240,9 +265,13 @@ class WinAnimator:
                 w = min(w, cw - x)
                 h = min(h, ch - y)
                 try:
-                    px, py = int(round(x * k)), int(round(y * k))
-                    pw, ph = max(1, int(round(w * k))), max(1, int(round(h * k)))
-                    rr = max(0, min(int(round(r * k)), min(pw, ph) // 2))
+                    # 把 GDI 硬边藏到 CSS 形状外：胶囊多留一截接住 box-shadow，面板只留 2px。
+                    pad = 28.0 if h < 80.0 else 2.0
+                    px = int(round((x - pad) * k))
+                    py = int(round((y - pad) * k))
+                    pw = max(1, int(round((w + pad * 2) * k)))
+                    ph = max(1, int(round((h + pad * 2) * k)))
+                    rr = max(0, min(int(round((r + pad) * k)), min(pw, ph) // 2))
                     hrgn = gdi32.CreateRoundRectRgn(px, py, px + pw + 1, py + ph + 1, rr * 2, rr * 2)
                     if hrgn:
                         user32.SetWindowRgn(hwnd, hrgn, True)  # region 归系统所有，勿删
@@ -261,6 +290,7 @@ class Api:
         self._tray = None
         self._visible = True
         self._ready = False   # 页面首屏（首轮数据+尺寸/定位）就绪后由 JS 置 True，之后才显示窗口
+        self._opacity = 1.0
         self._anim = WinAnimator()
         self._dbg_fit = []
 
@@ -406,11 +436,19 @@ class Api:
             inst["options"] = opts
 
     # ---- 配置 ----
+    def apply_opacity(self, alpha: float) -> None:
+        """透明度走 CSS 合成层，避免 WS_EX_LAYERED 把透明像素变成整窗灰底。"""
+        try:
+            self._opacity = max(0.0, min(1.0, float(alpha)))
+        except (TypeError, ValueError):
+            self._opacity = 0.97
+        self._push(f"window.__setOpacity && window.__setOpacity({self._opacity:.4f})")
+
     def set_config(self, patch):
         patch = patch or {}
         cfg = store.save_config(patch)
         if "opacity" in patch:
-            apply_opacity(cfg.get("opacity", 0.97))
+            self.apply_opacity(cfg.get("opacity", 0.97))
         return cfg
 
     def set_opacity(self, value):
@@ -419,7 +457,7 @@ class Api:
         except (TypeError, ValueError):
             v = 0.97
         store.save_config({"opacity": v})
-        apply_opacity(v)
+        self.apply_opacity(v)
         return v
 
     def set_topmost(self, flag):
@@ -672,11 +710,11 @@ def main() -> None:
         hidden=True,                    # 先隐藏建窗，首屏就绪后再 show（避免露出空白框再挪位置）
         x=cfg.get("x"), y=cfg.get("y"),  # 初始位置直接用上次保存的逻辑坐标
         frameless=True,
-        transparent=False,
+        transparent=True,
         on_top=bool(cfg.get("topmost", True)),
         resizable=False,
         easy_drag=False,
-        shadow=True,
+        shadow=False,
         min_size=(1, 1),   # 默认 (200,100) 会顶住灵动岛胶囊形变，置极小
         background_color="#e9f3ff" if light else "#0d0f14",
         text_select=False,
@@ -684,6 +722,11 @@ def main() -> None:
         confirm_close=False,
     )
     api._window = win
+
+    def before_show():
+        see_through(win.native)
+
+    win.events.before_show += before_show
 
     def on_closed():
         api._save_pos()
@@ -696,11 +739,20 @@ def main() -> None:
             if find_hwnd():
                 break
             time.sleep(0.02)
-        # 1) 先上透明 alpha 再 show：窗口可见但完全透明，WebView2 合成器开始出帧，用户看不到空白框
+        # 1) 透明外壳已在 before_show 的 UI 线程上设置；这里再修复一次并移除 Mica 主题回调
         try:
             hide_from_taskbar()
+            try:
+                from Microsoft.Win32 import SystemEvents
+                SystemEvents.UserPreferenceChanged -= win.native.on_system_theme_changed
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                from System import Action
+                win.native.Invoke(Action(lambda: see_through(win.native)))
+            except Exception:  # noqa: BLE001
+                pass
             round_corners()
-            apply_opacity(0.0)
             win.show()
         except Exception:  # noqa: BLE001
             pass
@@ -715,9 +767,9 @@ def main() -> None:
         steps = 12
         for i in range(1, steps + 1):
             e = 1.0 - (1.0 - i / steps) ** 3
-            apply_opacity(target * e)
+            api.apply_opacity(target * e)
             time.sleep(0.016)
-        apply_opacity(target)
+        api.apply_opacity(target)
         api._push("window.__enter && window.__enter()")   # 提示前端：露面了，开播额度使用动画
         try:
             api._tray = TrayIcon(api)
