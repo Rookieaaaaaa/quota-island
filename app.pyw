@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import ctypes
+import json
 import math
 import os
 import pathlib
@@ -34,7 +35,7 @@ if getattr(sys, "frozen", False):
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
-from core import engine, loader, store  # noqa: E402
+from core import engine, loader, store, updater  # noqa: E402
 from core.tray import TRAY_COLOR_BAD, TRAY_COLOR_LOW, TRAY_COLOR_OK, TrayIcon  # noqa: E402
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -293,6 +294,9 @@ class Api:
         self._opacity = 1.0
         self._anim = WinAnimator()
         self._dbg_fit = []
+        self._update_lock = threading.Lock()
+        self._updating = False
+        self._update_info = None
 
     # ---- 基础数据 ----
     def _inst_public(self):
@@ -478,6 +482,71 @@ class Api:
         except Exception as e:  # noqa: BLE001
             return {"error": str(e)}
 
+    # ---- 在线更新 ----
+    def _push_update(self, payload):
+        self._push("window.__updateState && window.__updateState(" + json.dumps(payload, ensure_ascii=False) + ")")
+
+    def check_update(self, notify=False):
+        with self._update_lock:
+            try:
+                info = updater.check_update(store.VERSION)
+            except Exception as e:  # noqa: BLE001
+                info = {"ok": False, "error": str(e), "update_available": False}
+        self._update_info = info
+        try:
+            store.save_config({"last_update_check": int(time.time())})
+        except Exception:
+            pass
+        if notify:
+            self._push_update(info)
+        return info
+
+    def apply_update(self):
+        if self._updating:
+            return {"ok": False, "error": "正在更新，请勿重复操作"}
+        self._updating = True
+        try:
+            info = updater.check_update(store.VERSION)
+            if not info.get("update_available"):
+                self._updating = False
+                return {"ok": False, "error": "当前已经是最新版本"}
+            self._push_update({"ok": True, "updating": True, "message": "正在下载更新…", "latest": info["latest"]})
+            package = updater.download_update(
+                info,
+                lambda stage, percent: self._push_update({
+                    "ok": True,
+                    "updating": True,
+                    "stage": stage,
+                    "percent": percent,
+                    "message": "正在下载更新…" if stage == "downloading" else "正在校验更新包…",
+                    "latest": info["latest"],
+                }),
+            )
+            updater.schedule_apply(package, info)
+            result = {"ok": True, "updating": True, "message": "更新包已校验，应用即将重启", "latest": info["latest"]}
+            self._push_update(result)
+            threading.Thread(target=self._restart_after_update, daemon=True).start()
+            return result
+        except Exception as e:  # noqa: BLE001
+            self._updating = False
+            result = {"ok": False, "updating": False, "error": str(e)}
+            self._push_update(result)
+            return result
+
+    def _restart_after_update(self):
+        time.sleep(1.2)
+        self.quit()
+
+    def open_release(self, url):
+        url = str(url or "")
+        if not url.startswith("https://"):
+            return "无效的发布页地址"
+        try:
+            os.startfile(url)  # noqa: S606
+        except Exception as e:  # noqa: BLE001
+            return str(e)
+        return ""
+
     def open_providers_dir(self):
         try:
             os.startfile(store.providers_dir())  # noqa: S606
@@ -571,6 +640,8 @@ class Api:
                     self._push("window.__refreshNow && window.__refreshNow()")
                 else:
                     threading.Thread(target=self.refresh, daemon=True).start()
+            elif name == "check_update":
+                threading.Thread(target=lambda: self.check_update(True), daemon=True).start()
             elif name == "toggle_topmost":
                 v = not bool(store.load_config().get("topmost", True))
                 store.save_config({"topmost": v})
@@ -781,6 +852,12 @@ def main() -> None:
                     f.write(traceback.format_exc())
             except OSError:
                 pass
+        try:
+            last_check = float(store.load_config().get("last_update_check", 0) or 0)
+        except (TypeError, ValueError):
+            last_check = 0
+        if time.time() - last_check > 86400:
+            threading.Thread(target=lambda: api.check_update(True), daemon=True).start()
 
     threading.Thread(target=after_start, daemon=True).start()
     webview.start(debug=debug)

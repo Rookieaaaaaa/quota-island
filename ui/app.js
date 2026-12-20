@@ -25,6 +25,7 @@
     autostart: false,
     providersDir: '',
     version: '2.0',
+    update: { checking: false, updating: false, available: false, latest: '', notes: '', url: '', error: '', message: '', mode: '' },
     lastTs: 0,
     refreshSeconds: 300,
     refreshing: false,
@@ -43,6 +44,12 @@
   window.__setOpacity = (v) => {
     const n = Math.max(0, Math.min(1, Number(v)));
     document.documentElement.style.opacity = Number.isFinite(n) ? String(n) : '1';
+  };
+  window.__updateState = (payload) => {
+    state.update = { ...state.update, ...(payload || {}) };
+    if (payload && 'update_available' in payload) state.update.available = !!payload.update_available;
+    updateUpdateUI();
+    if (payload && payload.update_available) toast('发现新版本 v' + payload.latest + '，可在设置中更新');
   };
 
   const $ = (s, r = document) => r.querySelector(s);
@@ -526,6 +533,17 @@
         <button class="btn sm" data-act="open-dir">打开插件目录</button>
         <button class="btn sm ghost" data-act="open-template">插件模板</button>
       </div>
+
+      <div class="sect">在线更新</div>
+      <div class="update-card">
+        <div class="fll">当前版本<small id="upCurrent">v${esc(state.version)}</small></div>
+        <button class="btn sm" data-act="check-update">检查更新</button>
+      </div>
+      <div class="hint" id="upStatus">通过 GitHub Release 检查并下载更新</div>
+      <div class="btnrow" id="upActions" hidden>
+        <button class="btn ghost sm" data-act="open-release">查看发布页</button>
+        <button class="btn primary sm" data-act="apply-update">下载并更新</button>
+      </div>
       <div class="btnrow">
         <button class="btn ghost sm" data-act="quit">退出悬浮窗</button>
       </div>
@@ -562,6 +580,7 @@
     }
     setStamp();
     fit(fitMs);
+    updateUpdateUI();
   }
 
   /* ───────────── 灵动岛形变 ───────────── */
@@ -707,6 +726,69 @@
     el.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove('show'), 1900);
+  }
+
+  function updateUpdateUI() {
+    const dot = $('#updot');
+    if (dot) dot.hidden = !state.update.available;
+    if (state.view !== 'settings') return;
+    const status = $('#upStatus');
+    const actions = $('#upActions');
+    const applyBtn = $('[data-act="apply-update"]');
+    const checkBtn = $('[data-act="check-update"]');
+    if (status) {
+      if (state.update.updating) status.textContent = state.update.message || '正在更新…';
+      else if (state.update.error) status.textContent = state.update.error;
+      else if (state.update.available) status.textContent = `发现 v${state.update.latest} · ${state.update.mode === 'installed' ? '安装版' : '便携版'}更新包`;
+      else if (state.update.latest) status.textContent = `当前已是最新版本 v${state.version}`;
+      else status.textContent = '通过 GitHub Release 检查并下载更新';
+    }
+    if (actions) actions.hidden = !state.update.available || state.update.updating;
+    if (applyBtn) applyBtn.disabled = state.update.updating;
+    if (checkBtn) {
+      checkBtn.disabled = state.update.checking || state.update.updating;
+      checkBtn.textContent = state.update.checking ? '检查中…' : '检查更新';
+    }
+  }
+
+  async function checkUpdate(manual = true) {
+    if (state.update.checking || state.update.updating) return;
+    state.update.checking = true;
+    state.update.error = '';
+    updateUpdateUI();
+    try {
+      const result = await call('check_update', false);
+      if (result) {
+        state.update = { ...state.update, ...result, checking: false };
+        state.update.available = !!result.update_available;
+      }
+    } catch (e) {
+      state.update = { ...state.update, checking: false, error: errText(e) };
+    }
+    updateUpdateUI();
+    if (manual && state.update.available) toast('发现新版本 v' + state.update.latest);
+  }
+
+  async function applyUpdate() {
+    if (state.update.updating || !state.update.available) return;
+    state.update.updating = true;
+    state.update.error = '';
+    state.update.message = '正在下载更新…';
+    updateUpdateUI();
+    try {
+      const result = await call('apply_update');
+      if (result && result.ok) state.update = { ...state.update, ...result };
+      else throw new Error((result && result.error) || '更新失败');
+    } catch (e) {
+      state.update = { ...state.update, updating: false, error: errText(e) };
+      toast('更新失败：' + errText(e));
+    }
+    updateUpdateUI();
+  }
+
+  async function openRelease() {
+    if (!state.update.url) return;
+    try { await call('open_release', state.update.url); } catch (e) { /* ignore */ }
   }
 
   /* ───────────── 刷新 ───────────── */
@@ -912,6 +994,9 @@
 
     switch (act) {
       case 'refresh': doRefresh(true); break;
+      case 'check-update': checkUpdate(true); break;
+      case 'apply-update': applyUpdate(); break;
+      case 'open-release': openRelease(); break;
       case 'toggle-compact': setCompact(!state.config.compact); break;
       case 'expand': setCompact(false); break;
       case 'open-add': openAdd(); break;

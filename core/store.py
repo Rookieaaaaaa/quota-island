@@ -3,7 +3,7 @@
 
 数据目录选择：
   - 可执行文件旁边的目录可写 → 数据就放旁边（绿色版 / 源码运行）
-  - 不可写（例如装在 Program Files）→ 退到 %APPDATA%\QuotaIsland
+  - 不可写（例如装在 Program Files）→ 退到 %APPDATA%/QuotaIsland
 打包后只读的 ui 资源从 PyInstaller 解包目录（sys._MEIPASS）读取。
 """
 from __future__ import annotations
@@ -17,7 +17,7 @@ import uuid
 
 APP_NAME_CN = "额度岛"
 APP_NAME_EN = "QuotaIsland"
-VERSION = "1.0.2"
+VERSION = "1.1.0"
 
 
 def _pick_root() -> str:

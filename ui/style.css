@@ -94,10 +94,12 @@ button{font-family:inherit}
 .brand .dot{width:7px;height:7px;border-radius:50%;background:linear-gradient(135deg,#4c8dff,#8b5cf6);box-shadow:0 0 10px rgba(96,140,255,.85)}
 .tools{margin-left:auto;display:flex;align-items:center;gap:1px}
 .stamp{font-size:11px;color:var(--dim);margin-right:5px;font-variant-numeric:tabular-nums}
-.icon{appearance:none;border:0;background:transparent;width:28px;height:28px;border-radius:9px;display:grid;place-items:center;color:var(--icon);cursor:pointer;transition:background .16s,color .16s,transform .12s;padding:0}
+.icon{position:relative;appearance:none;border:0;background:transparent;width:28px;height:28px;border-radius:9px;display:grid;place-items:center;color:var(--icon);cursor:pointer;transition:background .16s,color .16s,transform .12s;padding:0}
 .icon:hover{background:var(--icon-hover);color:var(--icon-h)}
 .icon:active{transform:scale(.92)}
 .icon svg{width:15px;height:15px;display:block}
+.updot{position:absolute;right:1px;top:1px;width:7px;height:7px;border-radius:50%;background:#ff5a5f;box-shadow:0 0 0 2px var(--chip-a),0 0 8px rgba(255,90,95,.65)}
+[hidden]{display:none!important}
 .icon.sm{width:24px;height:24px;border-radius:8px}
 .icon.sm svg{width:13px;height:13px}
 .icon.spin svg{animation:spin .9s linear infinite}
@@ -313,6 +315,8 @@ input[type=range]{-webkit-appearance:none;width:104px;height:4px;border-radius:2
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.45), 0 0 0 1px rgba(90,140,220,.35);cursor:pointer}
 
 .sect{font-size:10.5px;letter-spacing:.06em;color:var(--dim);text-transform:uppercase;margin-top:4px}
+.update-card{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;border:1px solid var(--card-border);border-radius:12px;background:var(--chip-a)}
+.update-card .fll small{display:block;margin-top:2px;color:var(--mut)}
 .plug{display:flex;align-items:center;gap:8px;font-size:11px;padding:5px 0}
 .plug .pname{color:var(--txt);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .plug .pid{color:var(--dim);font-size:10px;min-width:78px;flex:none}

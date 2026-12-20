@@ -102,6 +102,7 @@ class TrayIcon:
                     ),
                 ),
                 pystray.MenuItem("立即刷新", lambda: self.api.tray_action("refresh")),
+                pystray.MenuItem("检查更新", lambda: self.api.tray_action("check_update")),
                 pystray.Menu.SEPARATOR,
                 pystray.MenuItem(
                     "窗口置顶",
