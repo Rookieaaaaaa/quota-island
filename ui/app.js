@@ -609,12 +609,13 @@
   const clamp01 = (v) => Math.max(0, Math.min(1, v));
   const easeOutCubic = (p) => 1 - Math.pow(1 - p, 3);
 
-  // 无过冲临界阻尼弹簧：快起慢收，但不会越过目标后再回弹。
+  // 轻微过冲弹簧：保留回弹手感，但把过冲限制在约 2% 内。
   function springProgress(t, ms) {
     const duration = Math.max(120, ms || 520) / 1000;
     const x = clamp01(t / duration);
-    const wn = 7.5;
-    const raw = (v) => 1 - (1 + wn * v) * Math.exp(-wn * v);
+    const wn = 8.0, zeta = 0.78;
+    const wd = wn * Math.sqrt(1 - zeta * zeta);
+    const raw = (v) => 1 - Math.exp(-zeta * wn * v) * (Math.cos(wd * v) + (zeta * wn / wd) * Math.sin(wd * v));
     return raw(x) / raw(1);
   }
 
@@ -766,7 +767,11 @@
       const t = Math.max(0, (now - job.started) / 1000);
       const p = springProgress(t, durationMs);
       const rect = rectLerp(job.from, job.to, p);
-      const radius = Math.max(0, job.fromRadius + (job.toRadius - job.fromRadius) * p);
+      const radius = Math.max(0, Math.min(
+        job.fromRadius + (job.toRadius - job.fromRadius) * p,
+        rect.width / 2,
+        rect.height / 2,
+      ));
       const localLeft = Math.max(0, rect.left - job.holder.left);
       const localTop = Math.max(0, rect.top - job.holder.top);
       const right = Math.max(0, job.holder.width - localLeft - rect.width);
