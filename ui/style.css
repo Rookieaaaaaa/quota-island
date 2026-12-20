@@ -142,7 +142,9 @@ html[data-theme="dark"] .sel-opt.on{color:#8fb4ff}
 .sel-opt.on .sel-tick{color:inherit}
 
 /* ── 内容 ── */
-#main{position:relative;z-index:2;padding:4px 12px 13px;display:flex;flex-direction:column;gap:10px}
+#main,.morph-main{position:relative;z-index:2;padding:4px 12px 13px;display:flex;flex-direction:column;gap:10px}
+.morph-content{position:absolute;z-index:20;pointer-events:none;overflow:hidden;transform-origin:top left}
+.morph-content,.morph-content *{animation:none!important;transition:none!important}
 
 /* ── 卡片 ── */
 .card{
@@ -227,10 +229,8 @@ html[data-compact="1"] .liquid::after{opacity:.5}
 .island{
   display:flex;align-items:center;gap:12px;height:46px;padding:0 18px 0 14px;
   cursor:pointer;user-select:none;white-space:nowrap;-webkit-user-select:none;
-  animation:isl-pop .36s cubic-bezier(.2,.9,.3,1.2) both;
 }
 .island:active{transform:scale(.965)}
-@keyframes isl-pop{from{opacity:0;transform:scale(.8)}to{opacity:1;transform:none}}
 .iseg{display:flex;align-items:center;gap:8px;min-width:0}
 .iring{width:18px;height:18px;flex:none;display:grid;place-items:center}
 .iring svg{width:18px;height:18px;display:block}

@@ -17,7 +17,7 @@ import uuid
 
 APP_NAME_CN = "额度岛"
 APP_NAME_EN = "QuotaIsland"
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 
 
 def _pick_root() -> str:

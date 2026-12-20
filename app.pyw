@@ -201,6 +201,7 @@ class WinAnimator:
 
     region 只负责裁剪/鼠标穿透；它的硬边被推到 CSS 形状外的透明留白里，
     真正可见的圆角由透明 WebView2 按 CSS border-radius 抗锯齿合成。
+    形变使用欠阻尼弹簧，并保留中断前的速度，快速反复切换也不会重新顿一下。
     """
 
     def __init__(self):
@@ -208,20 +209,33 @@ class WinAnimator:
         self._target = None
         self._thread = None
         self._rect = None  # 当前 region，(x, y, w, h, r) 单位 CSS px（窗口坐标）
+        self._vel = (0.0, 0.0, 0.0, 0.0, 0.0)
 
-    def set_target(self, x, y, w, h, r, k, ms=430):
+    def set_target(self, x, y, w, h, r, k, ms=520):
         with self._cv:
-            self._target = (float(x), float(y), float(w), float(h), float(r), float(k), max(1, int(ms)))
+            self._target = (float(x), float(y), float(w), float(h), float(r), float(k), max(0, int(ms)))
             if self._thread is None or not self._thread.is_alive():
                 self._thread = threading.Thread(target=self._loop, name="winanim", daemon=True)
                 self._thread.start()
             self._cv.notify_all()
 
     @staticmethod
-    def _ease(p):
-        c1 = 1.05  # easeOutBack，轻微回弹
-        q = p - 1.0
-        return 1.0 + (c1 + 1.0) * q * q * q + c1 * q * q
+    def _spring_state(t, x0, v0, target, stiffness, damping, mass=1.0):
+        """欠阻尼弹簧在 t 秒时的位置与速度（解析解，避免积分累积误差）。"""
+        wn = math.sqrt(stiffness / mass)
+        zeta = damping / (2.0 * math.sqrt(stiffness * mass))
+        if zeta < 1.0:
+            wd = wn * math.sqrt(max(1e-6, 1.0 - zeta * zeta))
+            decay = math.exp(-zeta * wn * t)
+            c, s = math.cos(wd * t), math.sin(wd * t)
+            a = x0 - target
+            b = (v0 + zeta * wn * a) / wd
+            disp = decay * (a * c + b * s)
+            vel = decay * ((-zeta * wn) * (a * c + b * s) + wd * (-a * s + b * c))
+            return target + disp, vel
+        # 正常参数不会到这里；临界/过阻尼时用单调衰减兜底。
+        decay = math.exp(-wn * t)
+        return target + (x0 - target) * decay, -wn * (x0 - target) * decay
 
     def _loop(self):
         if sys.platform != "win32":
@@ -246,28 +260,40 @@ class WinAnimator:
             if self._rect is None:
                 self._rect = (0.0, 0.0, cw, ch, 16.0)
             x0, y0, w0, h0, r0 = self._rect
+            start = (x0, y0, w0, h0, r0)
+            v0 = self._vel
+            target = (x1, y1, w1, h1, r1)
             t_start = time.perf_counter()
+            # 以 520ms 为基准缩放弹簧频率；阻尼比保持不变，所以快慢不同但手感一致。
+            scale = (520.0 / max(120.0, float(ms))) ** 2 if ms > 0 else 1.0
+            stiffness, damping = 240.0 * scale, 22.0 * math.sqrt(scale)
             while True:
                 with self._cv:
-                    if self._target is not None:  # 新目标：从当前姿态重新出发
+                    if self._target is not None:  # 新目标：从当前姿态与速度重新出发
                         break
-                p = (time.perf_counter() - t_start) * 1000.0 / ms
-                if p >= 1.0:
-                    p = 1.0
-                e = self._ease(p) if p < 1.0 else 1.0
-                x = x0 + (x1 - x0) * e
-                y = y0 + (y1 - y0) * e
-                w = w0 + (w1 - w0) * e
-                h = h0 + (h1 - h0) * e
-                r = r0 + (r1 - r0) * e
-                # 夹在画布内
+                t = time.perf_counter() - t_start
+                if ms <= 0:
+                    vals, vels = target, (0.0, 0.0, 0.0, 0.0, 0.0)
+                else:
+                    state = [self._spring_state(t, start[i], v0[i], target[i], stiffness, damping)
+                             for i in range(5)]
+                    vals = tuple(s[0] for s in state)
+                    vels = tuple(s[1] for s in state)
+                    err = max(abs(vals[i] - target[i]) for i in range(5))
+                    speed = max(abs(v) for v in vels)
+                    if (err < 0.04 and speed < 0.08) or t > 1.4:
+                        vals, vels = target, (0.0, 0.0, 0.0, 0.0, 0.0)
+                x, y, w, h, r = vals
+                # 夹在画布内，避免弹簧回弹越界。
                 x = max(0.0, x)
                 y = max(0.0, y)
-                w = min(w, cw - x)
-                h = min(h, ch - y)
+                w = min(max(1.0, w), max(1.0, cw - x))
+                h = min(max(1.0, h), max(1.0, ch - y))
+                r = max(0.0, r)
                 try:
-                    # 把 GDI 硬边藏到 CSS 形状外：胶囊多留一截接住 box-shadow，面板只留 2px。
-                    pad = 28.0 if h < 80.0 else 2.0
+                    # 透明留白随高度连续变化，避免胶囊/面板交界处 region 突然跳一截。
+                    panelness = min(1.0, max(0.0, (h - 46.0) / 120.0))
+                    pad = 28.0 - 26.0 * panelness
                     px = int(round((x - pad) * k))
                     py = int(round((y - pad) * k))
                     pw = max(1, int(round((w + pad * 2) * k)))
@@ -277,9 +303,10 @@ class WinAnimator:
                     if hrgn:
                         user32.SetWindowRgn(hwnd, hrgn, True)  # region 归系统所有，勿删
                     self._rect = (x, y, w, h, r)
+                    self._vel = vels
                 except Exception:  # noqa: BLE001
                     pass
-                if p >= 1.0:
+                if ms <= 0 or vals == target:
                     break
                 time.sleep(0.008)
 
@@ -714,7 +741,7 @@ class Api:
             dur = int(ms) if ms is not None else 320
             self._dbg_fit.append([round(rx, 1), round(ry, 1), round(rw, 1), round(rh, 1), round(r, 1), dur, round(k, 3)])
             del self._dbg_fit[:-8]
-            self._anim.set_target(rx, ry, rw, rh, r, k, max(1, dur))
+            self._anim.set_target(rx, ry, rw, rh, r, k, max(0, dur))
         except Exception:  # noqa: BLE001
             pass
         return None
