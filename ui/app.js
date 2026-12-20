@@ -609,18 +609,13 @@
   const clamp01 = (v) => Math.max(0, Math.min(1, v));
   const easeOutCubic = (p) => 1 - Math.pow(1 - p, 3);
 
-  // 与原生窗口一致的弹簧参数：轻微回弹、快速收敛，接近 iOS 的 spring 手感。
+  // 无过冲临界阻尼弹簧：快起慢收，但不会越过目标后再回弹。
   function springProgress(t, ms) {
-    const duration = Math.max(120, ms || 520);
-    const scale = Math.pow(520 / duration, 2);
-    const stiffness = 240 * scale, damping = 22 * Math.sqrt(scale), mass = 1;
-    const wn = Math.sqrt(stiffness / mass);
-    const zeta = damping / (2 * Math.sqrt(stiffness * mass));
-    const wd = wn * Math.sqrt(Math.max(1e-6, 1 - zeta * zeta));
-    const decay = Math.exp(-zeta * wn * t);
-    const a = -1;
-    const b = (zeta * wn * a) / wd;
-    return 1 + decay * (a * Math.cos(wd * t) + b * Math.sin(wd * t));
+    const duration = Math.max(120, ms || 520) / 1000;
+    const x = clamp01(t / duration);
+    const wn = 7.5;
+    const raw = (v) => 1 - (1 + wn * v) * Math.exp(-wn * v);
+    return raw(x) / raw(1);
   }
 
   const rectLerp = (a, b, p) => ({
