@@ -680,9 +680,10 @@
     stopMorph();
     const oldNatural = app.getBoundingClientRect();
 
-    // 只有非中断动画才保留旧内容层；快速反复切换时直接重用当前视觉姿态，避免叠加多份重绘。
+    // 收起时不保留旧面板快照，避免整块面板被 clip-path 裁成“压扁的一条”。
+    // 只有展开时保留旧胶囊内容做轻淡出；快速中断也不叠加图层。
     let snapshot = null;
-    if (!interrupted) {
+    if (!interrupted && !compact) {
       snapshot = document.createElement('div');
       snapshot.className = 'morph-content';
       snapshot.setAttribute('aria-hidden', 'true');
@@ -724,6 +725,7 @@
     app.style.margin = '0';
     app.style.transition = 'none';
     app.style.willChange = 'clip-path';
+    app.style.borderRadius = `${fromVisual.radius}px`;
     if (compact) {
       app.style.background = oldStyle.backgroundImage;
       app.style.borderColor = oldStyle.borderTopColor;
@@ -770,6 +772,7 @@
       const right = Math.max(0, job.holder.width - localLeft - rect.width);
       const bottom = Math.max(0, job.holder.height - localTop - rect.height);
       app.style.clipPath = `inset(${localTop}px ${right}px ${bottom}px ${localLeft}px round ${radius}px)`;
+      app.style.borderRadius = `${radius}px`;
 
       if (snapshot) {
         const out = 1 - easeOutCubic(clamp01(t / 0.18));
