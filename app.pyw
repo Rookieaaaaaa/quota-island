@@ -201,7 +201,7 @@ class WinAnimator:
 
     region 只负责裁剪/鼠标穿透；它的硬边被推到 CSS 形状外的透明留白里，
     真正可见的圆角由透明 WebView2 按 CSS border-radius 抗锯齿合成。
-    形变使用欠阻尼弹簧，并保留中断前的速度，快速反复切换也不会重新顿一下。
+    形变使用轻微欠阻尼弹簧，并保留中断前的速度，快速反复切换也不会重新顿一下。
     """
 
     def __init__(self):
@@ -266,7 +266,7 @@ class WinAnimator:
             t_start = time.perf_counter()
             # 以 520ms 为基准缩放弹簧频率；阻尼比保持不变，所以快慢不同但手感一致。
             scale = (520.0 / max(120.0, float(ms))) ** 2 if ms > 0 else 1.0
-            stiffness, damping = 240.0 * scale, 22.0 * math.sqrt(scale)
+            stiffness, damping = 240.0 * scale, 24.2 * math.sqrt(scale)
             while True:
                 with self._cv:
                     if self._target is not None:  # 新目标：从当前姿态与速度重新出发

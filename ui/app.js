@@ -572,11 +572,13 @@
   }
 
   /* ───────────── 渲染 ───────────── */
-  let lastView = null;
-  function render(fitMs, noEnter, skipFit) {
-    if (morphJob) { morphJob.dirty = true; return; }
+  let lastViewKey = null;
+  let viewJob = null;
+  const currentViewKey = () => `${state.view}|${state.editing || ''}|${state.addType || ''}`;
+
+  function paintMain() {
     const main = $('#main');
-    if (!main) return;
+    if (!main) return null;
     const compact = !!state.config.compact;
     document.documentElement.dataset.compact = compact ? '1' : '0';
     if (state.view === 'add') main.innerHTML = addHTML();
@@ -589,19 +591,92 @@
         : emptyHTML();
       animateArcs();
     }
-    const viewChanged = lastView !== null && lastView !== state.view;
-    lastView = state.view;
-    if (viewChanged && !noEnter && main.animate) {
-      try {
-        main.animate([
-          { opacity: 0, transform: 'translateY(7px) scale(.985)' },
-          { opacity: 1, transform: 'none' },
-        ], { duration: 280, easing: 'cubic-bezier(.2,.8,.25,1)' });
-      } catch (e) { /* ignore */ }
-    }
     setStamp();
-    if (!skipFit) fit(fitMs);
     updateUpdateUI();
+    return main;
+  }
+
+  function clearViewStyles(app, main) {
+    app.style.removeProperty('height');
+    main.style.removeProperty('opacity');
+    main.style.removeProperty('transform');
+  }
+
+  function finishView(job) {
+    if (viewJob !== job) return;
+    cancelAnimationFrame(job.raf);
+    if (job.snapshot) job.snapshot.remove();
+    clearViewStyles(job.app, job.main);
+    viewJob = null;
+    lastFitKey = '';
+    if (job.dirty) render();
+    else fit(0);
+  }
+
+  function transitionView(fitMs) {
+    const app = $('#app'), main = $('#main');
+    if (!app || !main) return;
+    const oldAppRect = app.getBoundingClientRect();
+    const oldMainRect = main.getBoundingClientRect();
+    const snapshot = document.createElement('div');
+    snapshot.className = 'morph-content view-old';
+    snapshot.setAttribute('aria-hidden', 'true');
+    snapshot.style.left = `${oldMainRect.left - oldAppRect.left}px`;
+    snapshot.style.top = `${oldMainRect.top - oldAppRect.top}px`;
+    snapshot.style.width = `${oldMainRect.width}px`;
+    snapshot.style.height = `${oldMainRect.height}px`;
+    const oldMain = main.cloneNode(true);
+    oldMain.removeAttribute('id');
+    oldMain.classList.add('morph-main');
+    snapshot.appendChild(oldMain);
+    app.appendChild(snapshot);
+
+    paintMain();
+    lastViewKey = currentViewKey();
+    const newAppRect = app.getBoundingClientRect();
+    const duration = Math.max(160, fitMs || 360) / 1000;
+    app.style.height = `${Math.max(oldAppRect.height, newAppRect.height)}px`;
+    main.style.opacity = '0';
+    main.style.transform = 'translateY(6px)';
+
+    const job = {
+      app, main, snapshot, duration,
+      target: { left: newAppRect.left, top: newAppRect.top, width: newAppRect.width, height: newAppRect.height },
+      started: performance.now(), raf: 0, dirty: false,
+    };
+    viewJob = job;
+    const iw = Math.round(window.innerWidth) || 432;
+    call('fit_window', newAppRect.left, newAppRect.top, newAppRect.width, newAppRect.height, 16, duration * 1000, iw).catch(() => {});
+
+    const frame = (now) => {
+      if (viewJob !== job) return;
+      const t = Math.max(0, (now - job.started) / 1000);
+      const out = 1 - easeOutCubic(clamp01(t / 0.18));
+      const inP = easeOutCubic(clamp01(t / Math.min(0.26, job.duration)));
+      snapshot.style.opacity = out.toFixed(3);
+      snapshot.style.transform = `translateY(${(-4 * (1 - out)).toFixed(2)}px)`;
+      job.main.style.opacity = inP.toFixed(3);
+      job.main.style.transform = `translateY(${(6 * (1 - inP)).toFixed(2)}px)`;
+      if (t < job.duration) job.raf = requestAnimationFrame(frame);
+      else finishView(job);
+    };
+    job.raf = requestAnimationFrame(frame);
+  }
+
+  function render(fitMs, noEnter, skipFit) {
+    if (morphJob) { morphJob.dirty = true; return; }
+    if (viewJob) { viewJob.dirty = true; return; }
+    const main = $('#main');
+    if (!main) return;
+    const nextKey = currentViewKey();
+    const viewChanged = lastViewKey !== null && lastViewKey !== nextKey;
+    if (viewChanged && !noEnter && !skipFit) {
+      transitionView(fitMs);
+      return;
+    }
+    paintMain();
+    lastViewKey = nextKey;
+    if (!skipFit) fit(fitMs);
   }
 
   /* ───────────── 灵动岛形变 ───────────── */
@@ -863,7 +938,7 @@
   let lastFitKey = '';
   function fit(ms) {
     requestAnimationFrame(() => {
-      if (morphJob) return;
+      if (morphJob || viewJob) return;
       const app = document.getElementById('app');
       if (!app) return;
       const b = app.getBoundingClientRect();
@@ -1093,8 +1168,8 @@
     state.pluginErrors = (r && r.plugin_errors) || [];
     if (!silent) {
       toast(`已发现 ${state.providers.length} 个插件` + (state.pluginErrors.length ? `，${state.pluginErrors.length} 个有错误` : ''));
+      render();
     }
-    render();
   }
 
   async function toggle(key) {
