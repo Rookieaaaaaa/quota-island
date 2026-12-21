@@ -695,6 +695,7 @@ class Api:
             "visible": self._visible,
             "theme": cfg.get("theme"),
             "compact": cfg.get("compact"),
+            "hover_expand": cfg.get("hover_expand"),
             "opacity": cfg.get("opacity"),
             "fit": list(self._dbg_fit),
         }

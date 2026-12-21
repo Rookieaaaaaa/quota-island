@@ -598,6 +598,10 @@
           <button class="sw${cfg.topmost ? ' on' : ''}" data-toggle="topmost" aria-label="窗口置顶"></button>
         </div>
         <div class="formrow">
+          <div class="fll">悬停展开<small>鼠标移入胶囊即展开，移出面板自动收起；开启后隐藏「收起」按钮</small></div>
+          <button class="sw${cfg.hover_expand ? ' on' : ''}" data-toggle="hover_expand" aria-label="悬停展开"></button>
+        </div>
+        <div class="formrow">
           <div class="fll">开机自启<small>登录 Windows 后自动启动</small></div>
           <button class="sw${state.autostart ? ' on' : ''}" data-toggle="autostart" aria-label="开机自启"></button>
         </div>
@@ -728,6 +732,7 @@
   function render(fitMs, noEnter, skipFit) {
     if (morphJob) { morphJob.dirty = true; return; }
     if (viewJob) { viewJob.dirty = true; return; }
+    syncHoverUI();
     const main = $('#main');
     if (!main) return;
     const nextKey = currentViewKey();
@@ -775,15 +780,22 @@
   const currentMorphVisual = (app) => {
     if (!morphJob) {
       const rect = app.getBoundingClientRect();
-      const radius = parseFloat(getComputedStyle(app).borderTopLeftRadius) || (document.documentElement.dataset.compact === '1' ? rect.height / 2 : 16);
-      return { rect, radius };
+      // 胶囊的 border-radius 是 999px；不夹到半高会把 999 当成起始半径插值，
+      // 展开时前半程圆角一直被 clamp 在半高 → 面板像胶囊/椭圆一样鼓出来（圆弧）。
+      const raw = parseFloat(getComputedStyle(app).borderTopLeftRadius);
+      const fallback = document.documentElement.dataset.compact === '1' ? rect.height / 2 : 16;
+      const radius = Math.min(Number.isFinite(raw) ? raw : fallback, rect.width / 2, rect.height / 2);
+      return { rect, radius: Math.max(0, radius) };
     }
     const t = Math.max(0, (performance.now() - morphJob.started) / 1000);
     const p = springProgress(t, morphJob.duration);
-    return {
-      rect: rectLerp(morphJob.from, morphJob.to, p),
-      radius: Math.max(0, morphJob.fromRadius + (morphJob.toRadius - morphJob.fromRadius) * p),
-    };
+    const rect = rectLerp(morphJob.from, morphJob.to, p);
+    const radius = Math.max(0, Math.min(
+      morphJob.fromRadius + (morphJob.toRadius - morphJob.fromRadius) * p,
+      rect.width / 2,
+      rect.height / 2,
+    ));
+    return { rect, radius };
   };
   const stopMorph = () => {
     const old = morphJob;
@@ -816,6 +828,13 @@
     const interrupted = !!morphJob;
     const fromVisual = currentMorphVisual(app);
     stopMorph();
+    if (viewJob) {
+      cancelAnimationFrame(viewJob.raf);
+      if (viewJob.snapshot) viewJob.snapshot.remove();
+      clearViewStyles(viewJob.app, viewJob.main);
+      viewJob = null;
+      lastFitKey = '';
+    }
     const oldNatural = app.getBoundingClientRect();
 
     // 收起时不保留旧面板快照，避免整块面板被 clip-path 裁成“压扁的一条”。
@@ -840,6 +859,7 @@
     }
 
     state.view = 'main';
+    if (compact) { state.menuFor = null; state.confirmDel = null; }
     if (!compact) {
       state.arcPrev = {};
       state.cntPrev = {};
@@ -940,6 +960,27 @@
     state.config.compact = compact;
     queueConfigSave({ compact });
     morphSwap(compact, 520);
+  }
+
+  /* ───────────── 悬停展开 ───────────── */
+  // 开启后：鼠标移入胶囊即展开，移出面板即收起；同时隐藏顶栏的「收起」按钮。
+  const hoverExpandOn = () => !!(state.config && state.config.hover_expand);
+
+  function syncHoverUI() {
+    const btn = $('#btn-compact');
+    if (btn) btn.hidden = hoverExpandOn();
+  }
+
+  function onHoverEnter(e) {
+    if (!hoverExpandOn() || !state.config.compact) return;
+    const t = e.target;
+    if (!t || !t.closest || !t.closest('.island')) return;
+    morphTo(false);
+  }
+
+  function onHoverLeave() {
+    if (!hoverExpandOn() || state.config.compact) return;
+    morphTo(true);
   }
 
   /* 额度使用动画：首次出现时圆环从 100% 满环往下滚到当前剩余，圆心数字从 100% 滚下来；
@@ -1246,6 +1287,13 @@
         if (r && r.error) { toast('设置失败：' + r.error); return; }
         state.autostart = (typeof r === 'boolean') ? r : v;
       } catch (e) { toast(errText(e)); return; }
+    } else if (key === 'hover_expand') {
+      const v = !state.config.hover_expand;
+      try {
+        const cfg = await call('set_config', { hover_expand: v });
+        state.config = (cfg && typeof cfg === 'object') ? { ...state.config, ...cfg } : { ...state.config, hover_expand: v };
+      } catch (e) { toast(errText(e)); return; }
+      state.config.hover_expand = !!state.config.hover_expand;
     }
     render();
   }
@@ -1399,6 +1447,10 @@
     document.addEventListener('pointermove', (e) => {
       if (dragStart && Math.hypot(e.clientX - dragStart[0], e.clientY - dragStart[1]) > 6) dragMoved = true;
     }, true);
+    document.addEventListener('mouseover', onHoverEnter);
+    document.documentElement.addEventListener('mouseleave', onHoverLeave);
+    // 指针离开窗口/页面时 mouseout 的 relatedTarget 为 null（含鼠标移出被裁剪的窗口区域）。
+    document.addEventListener('mouseout', (e) => { if (!e.relatedTarget) onHoverLeave(); });
     const topEl = $('.top');
     if (topEl) {
       topEl.addEventListener('dblclick', (e) => {

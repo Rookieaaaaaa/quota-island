@@ -17,7 +17,7 @@ import uuid
 
 APP_NAME_CN = "额度岛"
 APP_NAME_EN = "QuotaIsland"
-VERSION = "1.1.8"
+VERSION = "1.2.0"
 
 
 def _pick_root() -> str:
@@ -59,6 +59,7 @@ DEFAULT_CONFIG = {
     "width": 432,
     "theme": "light",      # light（冰蓝浅色）| dark
     "compact": False,      # 极简显示
+    "hover_expand": False, # 悬停展开：移入胶囊展开、移出面板收起
     "opacity": 0.97,       # 窗口整体不透明度 0.5 ~ 1
     "providers_dir": "",   # 空 = 默认（程序目录下 providers/）
 }

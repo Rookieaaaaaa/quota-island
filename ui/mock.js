@@ -46,14 +46,14 @@ window.__MOCK__ = (() => {
     },
   };
 
-  const config = { refresh_seconds: 300, topmost: true, theme: 'light', compact: false, opacity: 0.97 };
+  const config = { refresh_seconds: 300, topmost: true, theme: 'light', compact: false, hover_expand: false, opacity: 0.97 };
 
   function call(name, ...args) {
     switch (name) {
       case 'bootstrap':
         return {
           instances, config, providers, plugin_errors: [],
-          providers_dir: 'C:\\QuotaIsland\\providers', autostart: false, version: '1.1.8',
+          providers_dir: 'C:\\QuotaIsland\\providers', autostart: false, version: '1.2.0',
         };
       case 'refresh':
         return { results, providers, plugin_errors: [], ts: Date.now() };
@@ -63,7 +63,7 @@ window.__MOCK__ = (() => {
         Object.assign(config, args[0] || {});
         return config;
       case 'check_update':
-        return { ok: true, current: '1.1.8', latest: '1.1.8', update_available: false, tag: 'v1.1.8', name: 'v1.1.8', notes: '', url: '', mode: 'portable', asset: {} };
+        return { ok: true, current: '1.2.0', latest: '1.2.0', update_available: false, tag: 'v1.2.0', name: 'v1.2.0', notes: '', url: '', mode: 'portable', asset: {} };
       case 'apply_update':
         return { ok: false, error: '当前已经是最新版本' };
       case 'open_release':
