@@ -35,8 +35,8 @@
 
 Windows 10 / 11 x64（依赖系统自带的 WebView2，Win11 自带；Win10 一般已随 Edge 安装）：
 
-- **安装版**：运行 `QuotaIsland-Setup-1.2.0.exe`，按向导安装到当前用户目录（`%LOCALAPPDATA%\Programs\QuotaIsland`，无需管理员）。会创建开始菜单快捷方式，可选桌面图标与开机自启；可在「设置 → 应用」或开始菜单里卸载
-- **绿色版**：`QuotaIsland.exe` 单文件，放任意文件夹双击即用（`QuotaIsland-1.2.0-portable-win64.zip`）。首次运行会在 exe 同目录生成 `providers/`、`instances.json` 等，整个文件夹可拷走
+- **安装版**：运行 `QuotaIsland-Setup-1.2.1.exe`，按向导安装到当前用户目录（`%LOCALAPPDATA%\Programs\QuotaIsland`，无需管理员）。会创建开始菜单快捷方式，可选桌面图标与开机自启；可在「设置 → 应用」或开始菜单里卸载
+- **绿色版**：`QuotaIsland.exe` 单文件，放任意文件夹双击即用（`QuotaIsland-1.2.1-portable-win64.zip`）。首次运行会在 exe 同目录生成 `providers/`、`instances.json` 等，整个文件夹可拷走
 - 数据位置：exe 所在目录可写就放旁边；不可写（如装在 `C:\Program Files`）时自动改用 `%APPDATA%\QuotaIsland`
 
 ## 使用
@@ -62,11 +62,13 @@ Windows 10 / 11 x64（依赖系统自带的 WebView2，Win11 自带；Win10 一�
 
 | 插件 | 接口 | 内容 |
 | --- | --- | --- |
-| `stepfun` 阶跃星辰 | `https://api.stepfun.com/step_plan/v1/usage` + `/v1/accounts` | Step Plan 套餐 Credit 剩余 + 账户余额 |
+| `stepfun` 阶跃星辰 | `https://api.stepfun.com/step_plan/v1/usage` + `/v1/accounts` | Step Plan 套餐 Credit 剩余 + DeepSeek V4.1 Flash 专属额度 + 账户余额 |
 | `opencode-go` | `https://opencode.ai/inference/go/v1/usage` | Go 订阅 5 小时 / 每周 / 每月 三档剩余百分比 |
 | `deepseek` | `https://api.deepseek.com/user/balance` | API 账户余额（余额型示例） |
 
 > 接口均为各厂商公开接口，仅本地只读查询，令牌只发往官方域名。
+>
+> Step Plan 的 DeepSeek V4.1 Flash 有独立的月度上限（套餐月度额度的 10%）。官方接口只返回总套餐额度、不含按模型用量，所以在 StepFun 额度源的编辑页里填一下用户中心显示的「DeepSeek 额度剩余」% 即可显示专属环；留空时只在卡片页脚提示上限。
 
 ## 编写插件
 

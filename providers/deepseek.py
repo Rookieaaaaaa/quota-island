@@ -18,7 +18,7 @@ def fetch(inst, ctx):
     key = ctx.secret("api_key")
     if not key:
         raise RuntimeError("没有 API Key：请填写，或确认环境变量 DEEPSEEK_API_KEY 已设置")
-    d = ctx.get("https://api.deepseek.com/user/balance", key)
+    d = ctx.get("https://api.deepseek.com/user/balance", key, use_proxy=False)
     infos = d.get("balance_infos") or []
     info = infos[0] if infos else {}
     cur = {"CNY": "元", "USD": "美元"}.get(info.get("currency", "CNY"), info.get("currency", ""))

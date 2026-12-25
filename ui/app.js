@@ -510,7 +510,7 @@
           <span>找不到插件 providers/${esc(state.addType)}.py，无法编辑，只能删除这个额度源。</span></div>
           <div class="btnrow"><button class="btn ghost" data-act="back">返回</button></div>`;
       } else {
-        const fields = meta.fields.map((f) => fieldHTML(f)).join('');
+        const fields = meta.fields.map((f) => fieldHTML(f, cur)).join('');
         body = `
           <div class="field">
             <label>显示名称</label>
@@ -528,8 +528,9 @@
       <div class="vbody">${body}</div>`;
   }
 
-  function fieldHTML(f) {
+  function fieldHTML(f, cur) {
     const has = state.editing && state.secretKeys.includes(f.key);
+    const saved = (!f.secret && cur && cur.options) ? (cur.options[f.key] || '') : '';
     let ph;
     if (f.secret) {
       ph = has ? '已保存 · 留空则不修改' : (f.env ? `留空则读取环境变量 ${f.env}` : (f.placeholder || '粘贴密钥'));
@@ -542,7 +543,7 @@
     return `<div class="field">
       <label for="fld-${esc(f.key)}">${esc(f.label)}</label>
       <input class="input" id="fld-${esc(f.key)}" data-k="${esc(f.key)}" type="${f.secret ? 'password' : 'text'}"
-             placeholder="${esc(ph)}" autocomplete="off" spellcheck="false">
+             value="${esc(saved)}" placeholder="${esc(ph)}" autocomplete="off" spellcheck="false">
       ${hint ? `<div class="hint">${esc(hint)}</div>` : ''}
     </div>`;
   }

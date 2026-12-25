@@ -18,12 +18,12 @@ VSVersionInfo(
         '080404b0',
         [StringStruct('CompanyName', 'QuotaIsland'),
          StringStruct('FileDescription', '额度岛 QuotaIsland — 模型额度桌面悬浮窗'),
-         StringStruct('FileVersion', '1.2.0'),
+         StringStruct('FileVersion', '1.2.1'),
          StringStruct('InternalName', 'QuotaIsland'),
          StringStruct('LegalCopyright', 'Copyright (c) 2026 QuotaIsland Contributors. MIT License.'),
          StringStruct('OriginalFilename', 'QuotaIsland.exe'),
          StringStruct('ProductName', '额度岛 QuotaIsland'),
-         StringStruct('ProductVersion', '1.2.0')])
+         StringStruct('ProductVersion', '1.2.1')])
     ]),
     VarFileInfo([VarStruct('Translation', [2052, 1200])])
   ]

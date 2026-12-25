@@ -28,6 +28,7 @@
       "footer": [{"level": "info", "text": "账户余额 12.00 元"}]   # info / warn / bad
     }
     ctx.secret("api_key") 取密钥；ctx.opt("xxx") 取普通字段；ctx.get(url, key) 发 GET 请求
+    （ctx.get 默认跟随系统代理；国内厂商可传 use_proxy=False 直连）
 """
 ID = "template"
 NAME = "模板厂商"

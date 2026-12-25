@@ -33,15 +33,18 @@ def _pick_msg(raw: str) -> str:
 
 
 def get_json(url: str, key: str | None = None, headers: dict | None = None,
-             timeout: float = 12.0):
+             timeout: float = 12.0, use_proxy: bool = True):
     h = {"Accept": "application/json", "User-Agent": UA}
     if key:
         h["Authorization"] = "Bearer " + key
     if headers:
         h.update(headers)
     req = urllib.request.Request(url, headers=h)
+    # 国内接口(如 api.stepfun.com)在部分机器上走系统代理会莫名卡 15s+，
+    # 允许插件显式要求直连；默认仍跟随系统代理。
+    opener = urllib.request.build_opener() if use_proxy else urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with opener.open(req, timeout=timeout) as r:
             return json.loads(r.read().decode("utf-8", "replace"))
     except urllib.error.HTTPError as e:
         raw = ""

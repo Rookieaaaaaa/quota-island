@@ -23,8 +23,8 @@ class Ctx:
         return (self._v.get(key) or default).strip()
 
     def get(self, url: str, key: str | None = None, headers: dict | None = None,
-            timeout: float = 12.0):
-        return net.get_json(url, key, headers, timeout)
+            timeout: float = 12.0, use_proxy: bool = True):
+        return net.get_json(url, key, headers, timeout, use_proxy)
 
 
 def resolve_values(inst: dict, meta: dict, secrets: dict, env: dict) -> dict:
